@@ -1,7 +1,9 @@
 import json
+import logging
 import os
 import os.path
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +26,24 @@ WHATSMEOW_DB_PATH = os.getenv(
 WHATSAPP_API_BASE_URL = os.getenv("WHATSAPP_API_URL", "http://localhost:8080/api")
 
 _BRIDGE_TOKEN_PATH = os.path.join(os.path.dirname(WHATSMEOW_DB_PATH), ".bridge-token")
+
+# Logs go to stderr and never carry content, names or media paths (paths embed the chat JID).
+logger = logging.getLogger("whatsapp-mcp")
+
+# ID of the last message the bridge sent on this thread, for edit/revoke and the
+# send journal (guards.py). Kept out of the (success, message) return values.
+_last_sent = threading.local()
+
+
+def _remember_sent_id(result: Any) -> None:
+    _last_sent.id = result.get("id") if isinstance(result, dict) else None
+
+
+def take_last_sent_id() -> str | None:
+    """Return and clear the ID of the last message sent from this thread."""
+    sent_id = getattr(_last_sent, "id", None)
+    _last_sent.id = None
+    return sent_id
 
 
 def _connect_messages_db() -> sqlite3.Connection:
@@ -1187,6 +1207,7 @@ def send_message(
         # Check if the request was successful
         if response.status_code == 200:
             result = response.json()
+            _remember_sent_id(result)
             return result.get("success", False), result.get("message", "Unknown response")
         else:
             return False, f"Error: HTTP {response.status_code} - {response.text}"
@@ -1227,6 +1248,7 @@ def send_file(recipient: str, media_path: str, caption: str = "") -> tuple[bool,
         # Check if the request was successful
         if response.status_code == 200:
             result = response.json()
+            _remember_sent_id(result)
             return result.get("success", False), result.get("message", "Unknown response")
         else:
             return False, f"Error: HTTP {response.status_code} - {response.text}"
@@ -1268,6 +1290,7 @@ def send_audio_message(recipient: str, media_path: str) -> tuple[bool, str]:
             # Check if the request was successful
             if response.status_code == 200:
                 result = response.json()
+                _remember_sent_id(result)
                 return result.get("success", False), result.get("message", "Unknown response")
             else:
                 return False, f"Error: HTTP {response.status_code} - {response.text}"
@@ -1405,21 +1428,58 @@ def download_media(message_id: str, chat_jid: str) -> str | None:
             result = response.json()
             if result.get("success", False):
                 path = result.get("path")
-                print(f"Media downloaded successfully: {path}")
+                logger.info("Media downloaded for message %s", message_id)
                 return path
             else:
-                print(f"Download failed: {result.get('message', 'Unknown error')}")
+                logger.warning("Download failed for message %s", message_id)
                 return None
         else:
-            print(f"Error: HTTP {response.status_code} - {response.text}")
+            logger.warning("Download failed for message %s: HTTP %s", message_id, response.status_code)
             return None
 
     except requests.RequestException as e:
-        print(f"Request error: {str(e)}")
+        logger.warning("Download request error: %s", type(e).__name__)
         return None
     except json.JSONDecodeError:
-        print(f"Error parsing response: {response.text}")
+        logger.warning("Download response was not JSON")
         return None
     except Exception as e:
-        print(f"Unexpected error: {str(e)}")
+        logger.warning("Unexpected download error: %s", type(e).__name__)
         return None
+
+
+def _post_bridge_action(endpoint: str, payload: dict[str, Any]) -> tuple[bool, str]:
+    """POST to a bridge endpoint that answers {success, message, id}."""
+    try:
+        response = requests.post(f"{WHATSAPP_API_BASE_URL}/{endpoint}", json=payload, headers=_bridge_headers())
+        try:
+            result = response.json()
+        except ValueError:
+            return False, f"Error: HTTP {response.status_code} - {response.text.strip()[:200]}"
+        _remember_sent_id(result)
+        return bool(result.get("success", False)), result.get("message", "Unknown response")
+    except requests.RequestException as e:
+        return False, f"Request error: {e}"
+
+
+def edit_message(chat_jid: str, message_id: str, new_text: str) -> tuple[bool, str]:
+    """Replace the text of a message this account sent (WhatsApp allows 15 minutes)."""
+    if not chat_jid or not message_id:
+        return False, "chat_jid and message_id must be provided"
+    if not new_text or not new_text.strip():
+        return False, "The new text must not be empty"
+    return _post_bridge_action("edit", {"chat_jid": chat_jid, "message_id": message_id, "message": new_text})
+
+
+def revoke_message(chat_jid: str, message_id: str) -> tuple[bool, str]:
+    """Delete a message this account sent, for everyone."""
+    if not chat_jid or not message_id:
+        return False, "chat_jid and message_id must be provided"
+    return _post_bridge_action("revoke", {"chat_jid": chat_jid, "message_id": message_id})
+
+
+def request_history(chat_jid: str, count: int = 50) -> tuple[bool, str]:
+    """Ask the phone for older messages of one chat; they arrive asynchronously."""
+    if not chat_jid:
+        return False, "chat_jid must be provided"
+    return _post_bridge_action("history", {"chat_jid": chat_jid, "count": count})
