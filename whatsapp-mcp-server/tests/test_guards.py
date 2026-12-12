@@ -267,3 +267,81 @@ def test_every_bridge_call_has_a_timeout(monkeypatch, func, args):
     monkeypatch.setattr(whatsapp.requests, "post", fake_post)
     func(*args)
     assert seen["timeout"] == whatsapp.BRIDGE_TIMEOUT_SECONDS
+
+
+# --- "contacts" mode: saved address-book contacts + this account ----------------------------
+
+SAVED = "15145550001"
+PUSH_ONLY = "15145550002"  # a stranger who only set a WhatsApp display name
+SELF = "15145550009"
+
+
+@pytest.fixture
+def whatsmeow_db(tmp_path, monkeypatch):
+    import sqlite3
+
+    path = tmp_path / "whatsapp.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE whatsmeow_contacts (our_jid TEXT, their_jid TEXT, first_name TEXT, full_name TEXT,"
+        " push_name TEXT, business_name TEXT, redacted_phone TEXT)"
+    )
+    conn.execute("CREATE TABLE whatsmeow_device (jid TEXT, lid TEXT)")
+    own = f"{SELF}:26@s.whatsapp.net"
+    conn.executemany(
+        "INSERT INTO whatsmeow_contacts VALUES (?, ?, ?, ?, ?, ?, NULL)",
+        [
+            (own, f"{SAVED}@s.whatsapp.net", "Ann", "Ann Example", "annie", None),
+            (own, f"{PUSH_ONLY}@s.whatsapp.net", None, None, "totally a friend", None),
+        ],
+    )
+    conn.execute("INSERT INTO whatsmeow_device VALUES (?, ?)", (own, "999@lid"))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(whatsapp, "WHATSMEOW_DB_PATH", str(path))
+    return path
+
+
+def test_contacts_keyword_parsed(policy, whatsmeow_db):
+    p = policy(WHATSAPP_MCP_ALLOWED_RECIPIENTS=f"Contacts,{GROUP}")
+    assert p.allow_saved_contacts and not p.allow_all_recipients
+    assert p.allowed_recipients == frozenset({GROUP})
+
+
+def test_contacts_mode_allows_saved_contact_and_self(bridge, policy, whatsmeow_db):
+    policy(WHATSAPP_MCP_ALLOWED_RECIPIENTS="contacts")
+    assert main.send_message("+1 514 555 0001", "hi")["success"] is True
+    assert main.send_message(f"{SELF}@s.whatsapp.net", "note to self")["success"] is True
+
+
+def test_contacts_mode_blocks_strangers_push_names_and_groups(bridge, policy, whatsmeow_db):
+    policy(WHATSAPP_MCP_ALLOWED_RECIPIENTS="contacts")
+    for target in ("15145559999", PUSH_ONLY, GROUP, "not-a-number"):
+        r = main.send_message(target, "hi")
+        assert r["success"] is False and r["blocked"] is True, target
+        assert "saved contacts" in r["message"]
+    assert bridge == []
+
+
+def test_contacts_mode_resolves_lid(bridge, policy, whatsmeow_db, monkeypatch):
+    policy(WHATSAPP_MCP_ALLOWED_RECIPIENTS="contacts")
+    monkeypatch.setattr(whatsapp, "_resolve_lid_to_phone", lambda jid: f"{SAVED}@s.whatsapp.net")
+    assert main.send_message("123456789012345@lid", "hi")["success"] is True
+
+
+def test_contacts_mode_plus_listed_group(bridge, policy, whatsmeow_db):
+    policy(WHATSAPP_MCP_ALLOWED_RECIPIENTS=f"contacts,{GROUP}")
+    assert main.send_message(GROUP, "hi all")["success"] is True
+    assert main.send_message(SAVED, "hi")["success"] is True
+
+
+def test_contacts_mode_fails_closed_without_store(bridge, policy, tmp_path, monkeypatch):
+    policy(WHATSAPP_MCP_ALLOWED_RECIPIENTS="contacts")
+    monkeypatch.setattr(whatsapp, "WHATSMEOW_DB_PATH", str(tmp_path / "missing.db"))
+    assert main.send_message(SAVED, "hi")["blocked"] is True
+    assert bridge == []
+
+
+def test_contacts_mode_still_respects_read_only(bridge, policy, whatsmeow_db):
+    policy(WHATSAPP_MCP_ALLOWED_RECIPIENTS="contacts", WHATSAPP_MCP_READ_ONLY="1")
+    assert main.send_message(SAVED, "hi")["blocked"] is True

@@ -28,7 +28,8 @@ the ability to act. No filter removes it. The defences are on the server and wit
 - `WHATSAPP_MCP_ALLOWED_HOSTS` / `WHATSAPP_MCP_ALLOWED_ORIGINS`: DNS-rebinding protection that works behind
   a proxy. Upstream's FastMCP instance freezes a loopback-only allow-list, so a proxied hostname got 421.
 - One gate for every write (`guards.py`): read-only mode, recipient allow-list (**empty means nobody**,
-  `*` means everyone; `@lid` identifiers are matched by phone number), files only from allowed folders,
+  `*` means everyone, `contacts` means every contact saved in the phone's address book plus yourself;
+  `@lid` identifiers are matched by phone number), files only from allowed folders,
   daily cap, and a JSONL journal of every attempt, allowed or blocked, without the text. A configured
   journal that cannot be written blocks the write.
 - `edit_message` (15 minutes) and `revoke_message` (delete for everyone, about 2.5 days), own messages
@@ -68,7 +69,7 @@ the ability to act. No filter removes it. The defences are on the server and wit
 | `WHATSAPP_MCP_ALLOWED_HOSTS` | mcp | loopback | public hostname(s) and the service name, comma-separated |
 | `WHATSAPP_MCP_ALLOWED_ORIGINS` | mcp | loopback | extra `Origin` values to accept |
 | `WHATSAPP_MCP_READ_ONLY` | mcp | `1` | `1` blocks every write, read receipts included |
-| `WHATSAPP_MCP_ALLOWED_RECIPIENTS` | mcp | empty = nobody | numbers (international, no `+`) and group JIDs; `*` = everyone |
+| `WHATSAPP_MCP_ALLOWED_RECIPIENTS` | mcp | empty = nobody | numbers (international, no `+`) and group JIDs; `contacts` = saved contacts + yourself; `*` = everyone |
 | `WHATSAPP_MCP_ALLOWED_MEDIA_DIRS` | mcp | `WHATSAPP_MEDIA_ROOTS` | folders files may be sent from |
 | `WHATSAPP_MCP_DAILY_SEND_LIMIT` | mcp | `30` | successful writes per local day, `0` = no cap |
 | `WHATSAPP_MCP_AUDIT_LOG` | mcp | `/data/audit/sends.jsonl` | write journal |
@@ -104,6 +105,9 @@ Upstream variables (`WEBHOOK_ENABLED`, `WHATSAPP_MEDIA_ROOTS`, …) still apply;
   token (or a shell in either container) bypasses the guards entirely. The MCP container can read the
   whatsmeow database (session keys) because it reads contacts and the LID map from it.
 - Read receipts (`mark_messages_read`) are not allow-listed; they are blocked in read-only mode only.
+- With `contacts`, "saved" means WhatsApp synced an address-book name for that number; a display name a
+  stranger chose does not count. Anyone you saved, even long ago, is allowed: list numbers instead if that
+  is too wide. Groups always need their JID listed.
 - The allow-list limits *who* receives a write, not *what* is written: an approved message to an allowed
   contact can still carry injected text. Read what you approve.
 - Media and databases are stored unencrypted on disk.

@@ -11,7 +11,11 @@ Environment (all optional):
 ``WHATSAPP_MCP_ALLOWED_RECIPIENTS``  comma-separated phone numbers (international,
                                      no ``+``) and group JIDs (``...@g.us``) that
                                      writes may target. **Empty means nobody**;
-                                     ``*`` allows everyone.
+                                     ``*`` allows everyone; ``contacts`` allows
+                                     every contact saved in the phone's address
+                                     book, plus this account itself (looked up at
+                                     each write, so a new contact counts at once).
+                                     Groups always need their JID listed.
 ``WHATSAPP_MCP_ALLOWED_MEDIA_DIRS``  folders files may be sent from (comma or
                                      ``os.pathsep`` separated). Defaults to
                                      ``WHATSAPP_MEDIA_ROOTS``, the bridge's own list.
@@ -26,6 +30,7 @@ from __future__ import annotations
 
 import os
 import re
+import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +40,7 @@ import whatsapp
 from send_journal import JournalError, SendJournal
 
 DEFAULT_DAILY_SEND_LIMIT = 30
+CONTACTS_KEYWORD = "contacts"
 _DEFAULT_MEDIA_ROOT = os.path.join("~", ".local", "share", "whatsapp-mcp", "outbox")
 _PHONE_PUNCTUATION = re.compile(r"[\s+\-().]")
 _TRUE = {"1", "true", "yes", "on"}
@@ -48,6 +54,7 @@ class PolicyError(Exception):
 class Policy:
     read_only: bool = False
     allow_all_recipients: bool = False
+    allow_saved_contacts: bool = False
     allowed_recipients: frozenset[str] = frozenset()
     allowed_media_dirs: tuple[Path, ...] = ()
     daily_send_limit: int = DEFAULT_DAILY_SEND_LIMIT
@@ -95,7 +102,10 @@ def load_policy(env: Mapping[str, str] = os.environ) -> Policy:
     return Policy(
         read_only=(env.get("WHATSAPP_MCP_READ_ONLY") or "").strip().lower() in _TRUE,
         allow_all_recipients="*" in raw_recipients,
-        allowed_recipients=frozenset(normalize_recipient(r) for r in raw_recipients if r != "*"),
+        allow_saved_contacts=CONTACTS_KEYWORD in (r.lower() for r in raw_recipients),
+        allowed_recipients=frozenset(
+            normalize_recipient(r) for r in raw_recipients if r != "*" and r.lower() != CONTACTS_KEYWORD
+        ),
         allowed_media_dirs=tuple(Path(d).expanduser().resolve() for d in _split(media)),
         daily_send_limit=limit,
         journal=SendJournal((env.get("WHATSAPP_MCP_AUDIT_LOG") or "").strip() or None),
@@ -123,16 +133,51 @@ def check_not_read_only(policy: Policy) -> None:
         raise PolicyError("Blocked: the WhatsApp MCP server is in read-only mode (WHATSAPP_MCP_READ_ONLY=1).")
 
 
+def is_saved_contact_or_self(normalized: str) -> bool:
+    """True if a normalized phone number is saved in the address book, or is this account.
+
+    "Saved" means WhatsApp synced a name from the phone's address book
+    (``full_name`` or ``first_name``); a ``push_name`` alone is what a stranger
+    chose for themselves and does not count. Groups and anything that is not a
+    bare number never match. Any error means False (fail closed).
+    """
+    if not normalized.isdecimal():
+        return False
+    conn = None
+    try:
+        uri = Path(whatsapp.WHATSMEOW_DB_PATH).resolve().as_uri() + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True)
+        row = conn.execute(
+            "SELECT 1 FROM whatsmeow_contacts WHERE their_jid = ? "
+            "AND (COALESCE(full_name, '') <> '' OR COALESCE(first_name, '') <> '') LIMIT 1",
+            (f"{normalized}@s.whatsapp.net",),
+        ).fetchone()
+        if row:
+            return True
+        own = conn.execute("SELECT jid FROM whatsmeow_device").fetchall()
+        return any(jid and jid.split("@")[0].split(":")[0].split(".")[0] == normalized for (jid,) in own)
+    except (sqlite3.Error, OSError, ValueError):
+        return False
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def check_recipient(policy: Policy, recipient: str) -> None:
     if not recipient or not recipient.strip():
         raise PolicyError("Recipient must be provided.")
     if policy.allow_all_recipients:
         return
-    if normalize_recipient(recipient) not in policy.allowed_recipients:
-        raise PolicyError(
-            f"Blocked: {recipient} is not in WHATSAPP_MCP_ALLOWED_RECIPIENTS. "
-            "Only the operator can add a recipient, on the server. Do not retry with another identifier."
-        )
+    normalized = normalize_recipient(recipient)
+    if normalized in policy.allowed_recipients:
+        return
+    if policy.allow_saved_contacts and is_saved_contact_or_self(normalized):
+        return
+    raise PolicyError(
+        f"Blocked: {recipient} is not an allowed recipient (WHATSAPP_MCP_ALLOWED_RECIPIENTS"
+        + (": saved contacts and listed groups only" if policy.allow_saved_contacts else "")
+        + "). Only the operator can add a recipient, on the server. Do not retry with another identifier."
+    )
 
 
 def check_media_path(policy: Policy, media_path: str) -> str:
