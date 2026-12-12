@@ -29,7 +29,7 @@ def test_load_mcp_token():
         security.load_mcp_token({"WHATSAPP_MCP_TOKEN": "short"})
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "10.0.0.5", "::"])
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.0.2.10", "::"])
 def test_non_loopback_bind_requires_token(host):
     with pytest.raises(ValueError, match="WHATSAPP_MCP_TOKEN"):
         security.check_bind_is_safe(host, None)
