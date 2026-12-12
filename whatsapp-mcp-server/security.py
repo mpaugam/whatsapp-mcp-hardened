@@ -32,8 +32,26 @@ def _split(value: str | None) -> list[str]:
 
 
 def load_mcp_token(env: Mapping[str, str] = os.environ) -> str | None:
-    """Return WHATSAPP_MCP_TOKEN, or None when unset. Rejects weak tokens."""
+    """Return the client token, or None when none is configured. Rejects weak tokens.
+
+    ``WHATSAPP_MCP_TOKEN`` holds the token itself; ``WHATSAPP_MCP_TOKEN_FILE``
+    names a file holding it (a mounted secret), which keeps the token out of
+    the container environment that ``docker inspect`` shows. Setting both is
+    an error. A configured file that cannot be read stops the server: failing
+    open would mean serving without authentication.
+    """
     token = (env.get("WHATSAPP_MCP_TOKEN") or "").strip()
+    token_file = (env.get("WHATSAPP_MCP_TOKEN_FILE") or "").strip()
+    if token and token_file:
+        raise ValueError("Set WHATSAPP_MCP_TOKEN or WHATSAPP_MCP_TOKEN_FILE, not both")
+    if token_file:
+        try:
+            with open(token_file, encoding="utf-8") as fh:
+                token = fh.read().strip()
+        except OSError as exc:
+            raise ValueError(f"WHATSAPP_MCP_TOKEN_FILE={token_file!r} cannot be read: {exc.strerror}") from None
+        if not token:
+            raise ValueError(f"WHATSAPP_MCP_TOKEN_FILE={token_file!r} is empty")
     if not token:
         return None
     if len(token) < MIN_TOKEN_LENGTH:

@@ -447,7 +447,7 @@ def mark_messages_read(
     Returns:
         A dictionary containing success status and a status message
     """
-    blocked = guards.guarded_mark_read()
+    blocked = guards.guarded_mark_read(chat_jid)
     if blocked:
         return blocked
     success, status_message = whatsapp_mark_messages_read(message_ids, chat_jid, sender_jid, timestamp)

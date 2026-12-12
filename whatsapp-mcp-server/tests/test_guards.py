@@ -220,11 +220,13 @@ def test_edit_to_group_outside_allow_list_is_blocked(bridge, policy):
     assert bridge == []
 
 
-def test_mark_read_is_allowed_outside_read_only(bridge, policy):
+def test_mark_read_follows_the_allow_list(bridge, policy):
     policy()
-    r = main.mark_messages_read(["MSG"], "4479000000000@s.whatsapp.net")
+    r = main.mark_messages_read(["MSG"], ALLOWED + "@s.whatsapp.net")
     assert bridge[0][0] == "mark-read"
     assert r["success"] is True
+    r = main.mark_messages_read(["MSG"], "4479000000000@s.whatsapp.net")
+    assert r["blocked"] is True and len(bridge) == 1
 
 
 def test_request_history_is_not_a_write(bridge, policy):

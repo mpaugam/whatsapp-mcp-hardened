@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -137,5 +139,26 @@ func TestLoadOrCreateBridgeTokenRejectsShortEnv(t *testing.T) {
 	t.Setenv("WHATSAPP_BRIDGE_TOKEN", "tooShort")
 	if _, _, err := loadOrCreateBridgeToken(); err == nil {
 		t.Fatal("expected error for too-short token, got nil")
+	}
+}
+
+// TestTokenBannerNeverPrintsSecretToNonTerminal guards the container case:
+// stdout is a pipe there, and whatever is printed ends up in log viewers.
+func TestTokenBannerNeverPrintsSecretToNonTerminal(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdout
+	os.Stdout = w
+	printTokenBanner("super-secret-token-value-0123456789", 8080)
+	os.Stdout = orig
+	w.Close()
+	out, _ := io.ReadAll(r)
+	if strings.Contains(string(out), "super-secret-token-value") {
+		t.Fatalf("token printed to a non-terminal stdout: %q", out)
+	}
+	if !strings.Contains(string(out), tokenFilePath) {
+		t.Fatalf("banner should still say where the token is: %q", out)
 	}
 }

@@ -246,10 +246,15 @@ def guarded_write(
         return result
 
 
-def guarded_mark_read() -> dict[str, Any] | None:
-    """Read receipts are visible to contacts: blocked in read-only mode only."""
+def guarded_mark_read(chat_jid: str) -> dict[str, Any] | None:
+    """Read receipts are visible to the sender: same read-only switch and allow-list as a write.
+
+    Not counted against the daily cap (no message leaves) and not journaled.
+    """
+    policy = get_policy()
     try:
-        check_not_read_only(get_policy())
+        check_not_read_only(policy)
+        check_recipient(policy, chat_jid)
     except PolicyError as exc:
         return {"success": False, "blocked": True, "message": str(exc)}
     return None

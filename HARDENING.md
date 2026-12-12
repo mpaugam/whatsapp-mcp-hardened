@@ -32,6 +32,7 @@ the ability to act. No filter removes it. The defences are on the server and wit
   `@lid` identifiers are matched by phone number), files only from allowed folders,
   daily cap, and a JSONL journal of every attempt, allowed or blocked, without the text. A configured
   journal that cannot be written blocks the write.
+- Read receipts (`mark_messages_read`) follow the same read-only switch and allow-list as writes.
 - `edit_message` (15 minutes) and `revoke_message` (delete for everyone, about 2.5 days), own messages
   only, checked against the store so an out-of-window edit fails loudly instead of being silently ignored.
 - `request_history`: ask the phone for older messages of one chat.
@@ -66,6 +67,7 @@ the ability to act. No filter removes it. The defences are on the server and wit
 | Variable | Container | Default in image | Purpose |
 |---|---|---|---|
 | `WHATSAPP_MCP_TOKEN` | mcp | none | bearer token for clients (`openssl rand -hex 32`) |
+| `WHATSAPP_MCP_TOKEN_FILE` | mcp | none | file holding that token instead (mounted secret); keeps it out of `docker inspect`. Not both |
 | `WHATSAPP_MCP_ALLOWED_HOSTS` | mcp | loopback | public hostname(s) and the service name, comma-separated |
 | `WHATSAPP_MCP_ALLOWED_ORIGINS` | mcp | loopback | extra `Origin` values to accept |
 | `WHATSAPP_MCP_READ_ONLY` | mcp | `1` | `1` blocks every write, read receipts included |
@@ -73,7 +75,7 @@ the ability to act. No filter removes it. The defences are on the server and wit
 | `WHATSAPP_MCP_ALLOWED_MEDIA_DIRS` | mcp | `WHATSAPP_MEDIA_ROOTS` | folders files may be sent from |
 | `WHATSAPP_MCP_DAILY_SEND_LIMIT` | mcp | `30` | successful writes per local day, `0` = no cap |
 | `WHATSAPP_MCP_AUDIT_LOG` | mcp | `/data/audit/sends.jsonl` | write journal |
-| `WHATSAPP_BRIDGE_TOKEN` | both | none | token between the two containers (a different one) |
+| `WHATSAPP_BRIDGE_TOKEN` | both | none | token between the two containers (a different one). Unset: both read `store/.bridge-token`, which keeps it out of `docker inspect` (create the file beforehand: a token the bridge generates itself is printed only on a terminal) |
 | `WHATSAPP_BRIDGE_HOST` | bridge | `127.0.0.1` (compose: `0.0.0.0`) | bind address |
 | `WHATSAPP_BRIDGE_ALLOWED_HOSTS` | bridge | none | e.g. `whatsapp-bridge:8080` |
 | `WHATSAPP_LOG_LEVEL` | bridge | `INFO` | whatsmeow log level |
@@ -104,7 +106,9 @@ Upstream variables (`WEBHOOK_ENABLED`, `WHATSAPP_MEDIA_ROOTS`, …) still apply;
 - Anyone holding the MCP token can read everything and send within the guards. Anyone holding the bridge
   token (or a shell in either container) bypasses the guards entirely. The MCP container can read the
   whatsmeow database (session keys) because it reads contacts and the LID map from it.
-- Read receipts (`mark_messages_read`) are not allow-listed; they are blocked in read-only mode only.
+- Anything that can read a container's environment (`docker inspect`, a Docker socket proxy that allows
+  `GET /containers/*/json`) sees tokens passed as variables: prefer the file forms. A socket proxy that
+  allows `/containers/*/archive` or `/export` reads the files too, the session keys included: deny them.
 - With `contacts`, "saved" means WhatsApp synced an address-book name for that number; a display name a
   stranger chose does not count. Anyone you saved, even long ago, is allowed: list numbers instead if that
   is too wide. Groups always need their JID listed.

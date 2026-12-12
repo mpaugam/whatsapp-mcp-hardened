@@ -92,6 +92,12 @@ func loadOrCreateBridgeToken() (token string, freshlyGenerated bool, err error) 
 // token has been written. This is the user's only chance to copy the token
 // without having to cat the file, so it's intentionally noisy.
 func printTokenBanner(token string, port int) {
+	if info, err := os.Stdout.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		// Not a terminal: container logs and log viewers (Dozzle…) keep what is
+		// printed here, so the secret never goes there. It is in the file.
+		fmt.Printf("Bridge auth token generated and stored in %s (mode 0600); not printed: stdout is not a terminal.\n", tokenFilePath)
+		return
+	}
 	fmt.Println()
 	fmt.Println("════════════════════════════════════════════════════════════════════")
 	fmt.Println("  WHATSAPP BRIDGE AUTH TOKEN — first-time setup")

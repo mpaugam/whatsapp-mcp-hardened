@@ -29,6 +29,32 @@ def test_load_mcp_token():
         security.load_mcp_token({"WHATSAPP_MCP_TOKEN": "short"})
 
 
+def test_load_mcp_token_from_file(tmp_path):
+    f = tmp_path / "mcp_token"
+    f.write_text(TOKEN + "\n")
+    assert security.load_mcp_token({"WHATSAPP_MCP_TOKEN_FILE": str(f)}) == TOKEN
+
+
+def test_token_file_errors_fail_closed(tmp_path):
+    with pytest.raises(ValueError, match="cannot be read"):
+        security.load_mcp_token({"WHATSAPP_MCP_TOKEN_FILE": str(tmp_path / "missing")})
+    empty = tmp_path / "empty"
+    empty.write_text("  \n")
+    with pytest.raises(ValueError, match="is empty"):
+        security.load_mcp_token({"WHATSAPP_MCP_TOKEN_FILE": str(empty)})
+    short = tmp_path / "short"
+    short.write_text("short")
+    with pytest.raises(ValueError, match="too short"):
+        security.load_mcp_token({"WHATSAPP_MCP_TOKEN_FILE": str(short)})
+
+
+def test_token_and_token_file_are_exclusive(tmp_path):
+    f = tmp_path / "mcp_token"
+    f.write_text(TOKEN)
+    with pytest.raises(ValueError, match="not both"):
+        security.load_mcp_token({"WHATSAPP_MCP_TOKEN": TOKEN, "WHATSAPP_MCP_TOKEN_FILE": str(f)})
+
+
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.0.2.10", "::"])
 def test_non_loopback_bind_requires_token(host):
     with pytest.raises(ValueError, match="WHATSAPP_MCP_TOKEN"):
