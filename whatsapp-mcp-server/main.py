@@ -8,6 +8,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from pydantic import Field
 
 import media_preview
+import security
 import transcription
 from mcp_config import resolve_host, resolve_port, resolve_transport
 from parent_watchdog import install_stdio_parent_watchdog
@@ -611,12 +612,18 @@ if __name__ == "__main__":
     # The localhost default keeps a remote server unreachable until explicitly opened up.
     try:
         transport = resolve_transport(os.getenv("WHATSAPP_MCP_TRANSPORT"))
+        mcp_token = None
         if transport != "stdio":
             mcp.settings.host = resolve_host(os.getenv("WHATSAPP_MCP_HOST"))
             mcp.settings.port = resolve_port(os.getenv("WHATSAPP_MCP_PORT"))
+            # Bearer token + Host allow-list (security.py, audit F2/F7).
+            mcp_token = security.load_mcp_token()
+            security.check_bind_is_safe(mcp.settings.host, mcp_token)
+            mcp.settings.transport_security = security.build_transport_security()
             # stdout is reserved for the protocol on stdio; log startup to stderr.
             print(
-                f"WhatsApp MCP server listening on {mcp.settings.host}:{mcp.settings.port} via {transport}",
+                f"WhatsApp MCP server listening on {mcp.settings.host}:{mcp.settings.port} via {transport}"
+                f" (token {'required' if mcp_token else 'NOT required, loopback only'})",
                 file=sys.stderr,
             )
     except ValueError as exc:
@@ -624,4 +631,17 @@ if __name__ == "__main__":
 
     if transport == "stdio":
         install_stdio_parent_watchdog("WHATSAPP_PARENT_WATCHDOG_S", parent_pid=parent_pid)
-    mcp.run(transport=transport)
+        mcp.run(transport=transport)
+    else:
+        import uvicorn
+
+        app = mcp.streamable_http_app() if transport == "streamable-http" else mcp.sse_app()
+        if mcp_token:
+            app = security.BearerTokenMiddleware(app, mcp_token)
+        uvicorn.run(
+            app,
+            host=mcp.settings.host,
+            port=mcp.settings.port,
+            log_level=mcp.settings.log_level.lower(),
+            server_header=False,
+        )
