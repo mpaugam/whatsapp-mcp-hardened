@@ -3012,6 +3012,9 @@ func renderPairingQRCodes(qrChan <-chan whatsmeow.QRChannelItem, w io.Writer, re
 
 func main() {
 	flag.Parse()
+	if healthcheckRequested() {
+		os.Exit(runHealthcheck(*healthcheckConnectedFlag))
+	}
 
 	// Upstream logs at DEBUG, which prints protocol nodes (JIDs, push names).
 	// WHATSAPP_LOG_LEVEL (default INFO) controls it; see privacy.go.
