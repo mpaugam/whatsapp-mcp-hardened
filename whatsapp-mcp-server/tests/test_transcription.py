@@ -331,3 +331,19 @@ def test_http_ignores_ambient_credentials_and_proxies(tmp_path, monkeypatch):
 
     monkeypatch.setattr(transcription.requests.Session, "send", send)
     assert transcription.transcribe_http(audio, "parakeet") == "hello"
+
+
+def test_provider_none_disables_transcription_without_download(monkeypatch):
+    import main
+
+    monkeypatch.setenv("WHATSAPP_TRANSCRIPTION_PROVIDER", "none")
+    monkeypatch.setattr(main.transcription, "stored_transcript", lambda *a: None)
+
+    def no_download(*a):
+        raise AssertionError("must not download when transcription is disabled")
+
+    monkeypatch.setattr(main, "whatsapp_download_media", no_download)
+    result = main.transcribe_audio("MSG", "1@s.whatsapp.net")
+    assert result["success"] is False
+    assert "disabled" in result["message"]
+    assert transcription.provider_name() == "none"

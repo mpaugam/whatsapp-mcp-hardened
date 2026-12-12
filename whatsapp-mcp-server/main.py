@@ -682,6 +682,13 @@ def transcribe_audio(message_id: str, chat_jid: str, force: bool = False) -> dic
         if existing:
             return {"success": True, "message": "Transcript already stored", "transcript": existing}
 
+    # Off unless the operator chose a provider: audio must not leave the server by accident.
+    if transcription.is_disabled():
+        return {
+            "success": False,
+            "message": "Transcription is disabled on this server (WHATSAPP_TRANSCRIPTION_PROVIDER=none).",
+        }
+
     # WhatsApp expires media server-side after a few weeks, so the file has to
     # be on disk. This is a no-op when the bridge already downloaded it.
     file_path = whatsapp_download_media(message_id, chat_jid)

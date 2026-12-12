@@ -77,9 +77,14 @@ def language() -> str:
 
 def provider_name() -> str:
     provider = os.getenv("WHATSAPP_TRANSCRIPTION_PROVIDER", "whisper_cpp").strip() or "whisper_cpp"
-    if provider not in {"whisper_cpp", "openai_compatible"}:
-        raise TranscriptionError("WHATSAPP_TRANSCRIPTION_PROVIDER must be whisper_cpp or openai_compatible")
+    if provider not in {"whisper_cpp", "openai_compatible", "none"}:
+        raise TranscriptionError("WHATSAPP_TRANSCRIPTION_PROVIDER must be whisper_cpp, openai_compatible or none")
     return provider
+
+
+def is_disabled() -> bool:
+    """WHATSAPP_TRANSCRIPTION_PROVIDER=none turns transcription off entirely."""
+    return os.getenv("WHATSAPP_TRANSCRIPTION_PROVIDER", "").strip() == "none"
 
 
 def configured_model(provider: str) -> str:
