@@ -24,6 +24,9 @@ WHATSMEOW_DB_PATH = os.getenv(
     os.path.join(_DEFAULT_BRIDGE_STORE_DIR, "whatsapp.db"),
 )
 WHATSAPP_API_BASE_URL = os.getenv("WHATSAPP_API_URL", "http://localhost:8080/api")
+# Upper bound for one bridge call. The bridge's own write timeout is 60 s; without a
+# client timeout a hung bridge would hang the tool (and the write lock in guards.py).
+BRIDGE_TIMEOUT_SECONDS = 90
 
 _BRIDGE_TOKEN_PATH = os.path.join(os.path.dirname(WHATSMEOW_DB_PATH), ".bridge-token")
 
@@ -1202,7 +1205,7 @@ def send_message(
         if mentions:
             payload["mentions"] = mentions
 
-        response = requests.post(url, json=payload, headers=_bridge_headers())
+        response = requests.post(url, json=payload, headers=_bridge_headers(), timeout=BRIDGE_TIMEOUT_SECONDS)
 
         # Check if the request was successful
         if response.status_code == 200:
@@ -1243,7 +1246,7 @@ def send_file(recipient: str, media_path: str, caption: str = "") -> tuple[bool,
         if caption:
             payload["message"] = caption
 
-        response = requests.post(url, json=payload, headers=_bridge_headers())
+        response = requests.post(url, json=payload, headers=_bridge_headers(), timeout=BRIDGE_TIMEOUT_SECONDS)
 
         # Check if the request was successful
         if response.status_code == 200:
@@ -1285,7 +1288,7 @@ def send_audio_message(recipient: str, media_path: str) -> tuple[bool, str]:
             url = f"{WHATSAPP_API_BASE_URL}/send"
             payload = {"recipient": recipient, "media_path": media_path}
 
-            response = requests.post(url, json=payload, headers=_bridge_headers())
+            response = requests.post(url, json=payload, headers=_bridge_headers(), timeout=BRIDGE_TIMEOUT_SECONDS)
 
             # Check if the request was successful
             if response.status_code == 200:
@@ -1346,7 +1349,7 @@ def send_reaction(
             "sender_jid": sender_jid,
         }
 
-        response = requests.post(url, json=payload, headers=_bridge_headers())
+        response = requests.post(url, json=payload, headers=_bridge_headers(), timeout=BRIDGE_TIMEOUT_SECONDS)
 
         if response.status_code == 200:
             result = response.json()
@@ -1393,6 +1396,7 @@ def mark_messages_read(
             f"{WHATSAPP_API_BASE_URL}/mark-read",
             json=payload,
             headers=_bridge_headers(),
+            timeout=BRIDGE_TIMEOUT_SECONDS,
         )
 
         if response.status_code == 200:
@@ -1422,7 +1426,7 @@ def download_media(message_id: str, chat_jid: str) -> str | None:
         url = f"{WHATSAPP_API_BASE_URL}/download"
         payload = {"message_id": message_id, "chat_jid": chat_jid}
 
-        response = requests.post(url, json=payload, headers=_bridge_headers())
+        response = requests.post(url, json=payload, headers=_bridge_headers(), timeout=BRIDGE_TIMEOUT_SECONDS)
 
         if response.status_code == 200:
             result = response.json()
@@ -1451,7 +1455,12 @@ def download_media(message_id: str, chat_jid: str) -> str | None:
 def _post_bridge_action(endpoint: str, payload: dict[str, Any]) -> tuple[bool, str]:
     """POST to a bridge endpoint that answers {success, message, id}."""
     try:
-        response = requests.post(f"{WHATSAPP_API_BASE_URL}/{endpoint}", json=payload, headers=_bridge_headers())
+        response = requests.post(
+            f"{WHATSAPP_API_BASE_URL}/{endpoint}",
+            json=payload,
+            headers=_bridge_headers(),
+            timeout=BRIDGE_TIMEOUT_SECONDS,
+        )
         try:
             result = response.json()
         except ValueError:

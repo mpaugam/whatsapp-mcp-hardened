@@ -243,3 +243,27 @@ def test_bridge_error_is_journaled_as_failure(monkeypatch, policy):
     assert r["success"] is False and "blocked" not in r
     entry = journal_entries(p)[0]
     assert entry["ok"] is False and entry["reason"] == "boom"
+
+
+@pytest.mark.parametrize(
+    ("func", "args"),
+    [
+        (whatsapp.send_message, (ALLOWED, "hi")),
+        (whatsapp.send_reaction, (ALLOWED + "@s.whatsapp.net", "MSG", "👍")),
+        (whatsapp.mark_messages_read, (["MSG"], ALLOWED + "@s.whatsapp.net")),
+        (whatsapp.download_media, ("MSG", ALLOWED + "@s.whatsapp.net")),
+        (whatsapp.edit_message, (ALLOWED + "@s.whatsapp.net", "MSG", "x")),
+        (whatsapp.revoke_message, (ALLOWED + "@s.whatsapp.net", "MSG")),
+        (whatsapp.request_history, (ALLOWED + "@s.whatsapp.net",)),
+    ],
+)
+def test_every_bridge_call_has_a_timeout(monkeypatch, func, args):
+    seen = {}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        seen["timeout"] = timeout
+        return FakeResponse({"success": True, "ok": True, "message": "", "path": "/x"})
+
+    monkeypatch.setattr(whatsapp.requests, "post", fake_post)
+    func(*args)
+    assert seen["timeout"] == whatsapp.BRIDGE_TIMEOUT_SECONDS
