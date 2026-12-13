@@ -6,10 +6,14 @@ This file is the single source of truth for "how to contribute here". `CLAUDE.md
 
 ## Repository
 
-- **Repo:** [`verygoodplugins/whatsapp-mcp`](https://github.com/verygoodplugins/whatsapp-mcp)
-- **Origin remote:** always `origin` (this fork). PRs, issues, and `gh` commands target this fork, not the upstream `lharries/whatsapp-mcp`.
+- **Repo:** [`mpaugam/whatsapp-mcp-hardened`](https://github.com/mpaugam/whatsapp-mcp-hardened), a hardened
+  fork of [`verygoodplugins/whatsapp-mcp`](https://github.com/verygoodplugins/whatsapp-mcp). Read
+  [`HARDENING.md`](./HARDENING.md) before changing anything that touches auth, guards, logs or Docker.
+- **Remotes:** `origin` is this fork; `upstream` is verygoodplugins. Upstream is merged by reading the diff,
+  never with a blind `git pull`.
 - **Default branch:** `main`. All PRs target `main`.
-- **Releases:** automated via [release-please](https://github.com/googleapis/release-please) — do **not** hand-edit `CHANGELOG.md` or version numbers.
+- **Releases:** tagged by hand (`vX.Y.Z`) with notes in `CHANGELOG.md` under "Hardened fork". The upstream
+  part of the changelog and the package version (`0.7.0`, upstream's) are left as they are.
 
 ## Architecture (read first)
 
@@ -71,10 +75,6 @@ uv run ruff check .         # lint
 uv run ruff format .        # format
 ```
 
-## PR review and CI
-
-For PR creation, hosted review, CI, and merge readiness, use the installed `babysit` skill (`~/.autovault/skills/babysit/SKILL.md`) as the canonical procedure.
-
 ## Environment variables
 
 | Variable | Default | Purpose |
@@ -103,7 +103,9 @@ For PR creation, hosted review, CI, and merge readiness, use the installed `baby
 | `WHATSAPP_TRANSCRIPTION_LANGUAGE` | `auto` | HTTP provider language; `auto` omits the language field |
 | `WHATSAPP_TRANSCRIPTION_API_KEY` | unset | Optional bearer token for the HTTP provider |
 
-When adding a new env var: document it here, in `README.md`, and in `.env.example`.
+The hardening variables (`WHATSAPP_MCP_TOKEN`, `WHATSAPP_MCP_READ_ONLY`, `WHATSAPP_MCP_ALLOWED_RECIPIENTS`, …) and the defaults the Docker image changes are in [`HARDENING.md`](./HARDENING.md#configuration).
+
+When adding a new env var: document it here (or in HARDENING.md for a hardening one), in `README.md`, and in `.env.example`.
 
 ## Gotchas (read before editing)
 
@@ -124,7 +126,9 @@ When adding a new env var: document it here, in `README.md`, and in `.env.exampl
 | Change bridge REST API or event handling | `whatsapp-bridge/main.go` |
 | Change webhook payload | `whatsapp-bridge/webhook.go` |
 | Change CI behavior | `.github/workflows/*.yml` |
-| Change release behavior | `release-please-config.json`, `.release-please-manifest.json` |
+| Change a write guard or the recipient allow-list | `whatsapp-mcp-server/guards.py` (+ `tests/test_guards.py`) |
+| Change HTTP authentication or Host/Origin checks | `whatsapp-mcp-server/security.py` (+ `tests/test_security.py`) |
+| Change the container | `Dockerfile`, `docker-compose.example.yml`, `HARDENING.md` |
 
 ## Persona for AI agents working in this repo
 
@@ -133,7 +137,7 @@ When adding a new env var: document it here, in `README.md`, and in `.env.exampl
 - **Bias to action** for low-risk improvements (lint, tests, error messages, comments that explain *why*).
 - **Ask** before architectural changes, dependency additions, or anything in `ROADMAP.md`'s "out of scope".
 - **Cite files with `path:line`** when discussing code.
-- **Never** edit `CHANGELOG.md`, version constants in `pyproject.toml`/`go.mod`, or `.release-please-manifest.json` directly.
+- **Never** weaken a guard to make a test pass, and never put real phone numbers, names or tokens in code, tests or logs.
 
 ## Reporting bugs / requesting features
 

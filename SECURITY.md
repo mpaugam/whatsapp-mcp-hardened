@@ -1,63 +1,53 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+This fork exists to make a personal WhatsApp account safe(r) to expose to a remote MCP client, so security
+reports are the most useful contribution there is. The threat model, what is protected and what is not,
+is in [HARDENING.md](HARDENING.md).
 
-Security fixes ship on the latest minor release. Older minors are not patched.
+## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.2.x   | :white_check_mark: |
-| < 0.2   | :x:                |
+Only the latest commit on `main` and the latest release are supported. Fixes are not backported.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Please report vulnerabilities **privately** — do not open a public issue, PR, or discussion.
+**Do not open a public issue, pull request or discussion.**
 
-**Preferred:** Use GitHub's [private vulnerability reporting](https://github.com/verygoodplugins/whatsapp-mcp/security/advisories/new) on this repository. This creates a draft Security Advisory visible only to maintainers and you, and lets us collaborate on a fix in a private fork before disclosure.
+Use GitHub's [private vulnerability reporting](https://github.com/mpaugam/whatsapp-mcp-hardened/security/advisories/new).
+It opens a draft advisory that only you and the maintainer can see.
 
-**Alternative:** Email `security@verygoodplugins.com` with details.
+Please include, where you can:
 
-When reporting, please include where possible:
+- what an attacker can do, and from where (Internet, the MCP client, a WhatsApp contact, the LAN, another container);
+- the version or commit;
+- steps to reproduce or a proof of concept, **without real phone numbers, names, message content or tokens**;
+- a suggested fix, if you have one.
 
-- A description of the issue and its impact
-- Affected versions
-- Steps to reproduce or a proof of concept
-- Any suggested mitigations
+What to expect: this is maintained by one person on their own time. You will get an answer, usually within
+a week. Confirmed issues are fixed on `main`, released, then disclosed in a GitHub Security Advisory that
+credits you (unless you prefer not to be named).
 
-## What to Expect
+## Where to report instead
 
-- **Acknowledgment** within 72 hours of receipt
-- **Initial triage and severity assessment** within 7 days
-- **Fix and disclosure** for confirmed issues, typically within 30 days for high/critical severity, longer for lower-severity issues with mitigations
-- A draft Security Advisory created on this repo, with you invited as a collaborator on the private fork if you'd like to participate in the fix
-- A CVE requested through GitHub when the issue warrants one
-- Credit in the published advisory and release notes (unless you'd prefer to remain anonymous)
+| The problem is in… | Report it to |
+|---|---|
+| code this fork added (`guards.py`, `security.py`, token handling, logging, Docker files, edit/revoke) | here |
+| code inherited unchanged from upstream | [verygoodplugins/whatsapp-mcp](https://github.com/verygoodplugins/whatsapp-mcp/security) (and here too if this fork's defaults make it worse) |
+| whatsmeow or the WhatsApp protocol | [tulir/whatsmeow](https://github.com/tulir/whatsmeow) |
+| your MCP client (claude.ai, Claude Desktop, Cursor…) | its vendor |
 
-If you don't hear back within 72 hours, please re-send — this is a solo-maintained project and occasional travel happens.
+## In scope
 
-## Scope and Threat Model
+- Getting past the bearer token, the Host/Origin checks or the IP restrictions described in HARDENING.md.
+- Making a write reach a recipient the allow-list should refuse, getting past read-only mode or the daily cap,
+  or writing without a journal entry.
+- Message content, names, full numbers or tokens ending up in logs, error responses or `docker inspect`.
+- Reading or sending files outside the allowed folders.
+- Container escapes or privilege gains from the provided `Dockerfile` and `docker-compose.example.yml`.
 
-The threat model assumes the human user of the host is trusted, but **does not** assume every process running on that host is trusted. In MCP environments, sibling MCP servers, IDE extensions, and tool-triggered flows can act as effective callers — issues that allow such callers to abuse the bridge are in scope.
+## Out of scope
 
-**In scope:**
-
-- The `whatsapp-bridge` Go binary and its REST/HTTP surface
-- The `whatsapp-mcp-server` Python MCP server
-- Published Docker images and release artifacts
-- Documentation that materially affects security posture (e.g. install or configuration instructions)
-
-**Out of scope:**
-
-- WhatsApp itself, the WhatsApp Web protocol, or `whatsmeow` upstream (please report those upstream)
-- Third-party MCP clients consuming this server
-- Social engineering, physical attacks, or attacks requiring root/admin compromise of the host
-- Denial of service via brute request volume
-- Issues that require the user to deliberately install untrusted code outside this project's release artifacts
-
-## Disclosure Policy
-
-We follow coordinated disclosure. Once a fix is available and released, the Security Advisory is published and credit is given to the reporter. Disclosure dates are coordinated with the reporter where reasonable.
-
-## Acknowledgments
-
-Researchers who responsibly disclose vulnerabilities are credited here once the corresponding fix has shipped. Thanks to everyone who keeps this project safer.
+- Prompt injection *as such*: it is the known, structural risk of any tool that reads messages written by
+  others (see HARDENING.md). A way to make it bypass a server-side guard is in scope.
+- Anything that requires one of the tokens, a shell in a container, or root on the host.
+- Denial of service by request volume.
+- Meta banning the account for using an unofficial client.

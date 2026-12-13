@@ -1,5 +1,10 @@
 # Roadmap
 
+> **This is upstream's roadmap**, kept because it still describes the scope of the code this fork inherits.
+> This fork's own scope is narrower: hardening for remote use (see [HARDENING.md](HARDENING.md) and
+> [CONTRIBUTING.md](CONTRIBUTING.md)). Feature requests outside that belong upstream, at
+> [verygoodplugins/whatsapp-mcp](https://github.com/verygoodplugins/whatsapp-mcp).
+
 This document defines what this fork (`verygoodplugins/whatsapp-mcp`) optimizes for, what it explicitly does **not** want to become, and how to propose changes that fit.
 
 > If your idea isn't on the "in scope" list, that doesn't mean it's bad — it usually means it belongs in a downstream fork or a separate companion project.

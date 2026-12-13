@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Hardened fork
+
+Changes this fork makes on top of upstream. Each one is described in [HARDENING.md](HARDENING.md).
+
+### v1.0.0 (2026-12-13)
+
+First public release, based on upstream `0.7.0` at
+[`26c6957`](https://github.com/verygoodplugins/whatsapp-mcp/commit/26c6957). In production on a personal
+account behind claude.ai since 2026-12-12.
+
+**Security**
+
+* **mcp:** bearer token on every HTTP request, constant-time compare, minimum length; the server will not
+  listen beyond loopback without one. `WHATSAPP_MCP_TOKEN_FILE` reads it from a mounted file.
+* **mcp:** Host and Origin allow-lists that work behind a reverse proxy (`WHATSAPP_MCP_ALLOWED_HOSTS`,
+  `WHATSAPP_MCP_ALLOWED_ORIGINS`).
+* **mcp:** one gate for every write: read-only mode, recipient allow-list (empty = nobody, numbers, group
+  JIDs, `contacts`, `*`), allowed media folders, daily cap, JSONL journal without message text. Read receipts
+  go through the same switch and allow-list.
+* **mcp:** server instructions that treat message text as untrusted data; tool annotations that mark the
+  7 writing tools, checked by a test against the guards.
+* **bridge:** no message text, names, full numbers or paths in logs (JIDs masked), whatsmeow at `INFO`;
+  a test fails on a log call that takes content. A generated bridge token is printed only on a terminal.
+* **bridge:** configurable bind address and accepted Host values, for a bridge in its own container.
+* **mcp:** transcription can be turned off (`WHATSAPP_TRANSCRIPTION_PROVIDER=none`); every bridge call
+  has a timeout.
+
+**Features**
+
+* `edit_message` and `revoke_message` for your own messages, checked against the store so an edit
+  outside WhatsApp's window fails loudly; `/api/send` returns the sent message ID.
+* `GET /health` (token required) and `whatsapp-bridge -healthcheck` for monitoring.
+* `Dockerfile` and `docker-compose.example.yml`: one image, two non-root, read-only containers, no
+  capabilities, tokens in files, safe defaults (read-only, webhooks, transcription and auto-download off,
+  no ffmpeg unless asked).
+
+**Dependencies**
+
+* whatsmeow bumped to `c9d56b9` (2026-12-09).
+
+## Upstream
+
 ## [0.7.0](https://github.com/verygoodplugins/whatsapp-mcp/compare/v0.6.0...v0.7.0) (2026-09-23)
 
 
