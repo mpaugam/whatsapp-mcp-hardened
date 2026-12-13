@@ -153,8 +153,13 @@ func TestTokenBannerNeverPrintsSecretToNonTerminal(t *testing.T) {
 	os.Stdout = w
 	printTokenBanner("super-secret-token-value-0123456789", 8080)
 	os.Stdout = orig
-	w.Close()
-	out, _ := io.ReadAll(r)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(string(out), "super-secret-token-value") {
 		t.Fatalf("token printed to a non-terminal stdout: %q", out)
 	}
