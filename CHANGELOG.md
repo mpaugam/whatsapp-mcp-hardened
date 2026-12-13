@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Changes this fork makes on top of upstream. Each one is described in [HARDENING.md](HARDENING.md).
 
+### v1.0.1 (2026-12-13)
+
+**Security**
+
+* **bridge:** media path validation checks the allowed roots before touching the file system, and every
+  refusal outside them returns the same error naming only the requested path. With the bridge token, a
+  caller could tell which paths exist on the host and where a symlink points (found by CodeQL).
+
 ### v1.0.0 (2026-12-13)
 
 First public release, based on upstream `0.7.0` at
