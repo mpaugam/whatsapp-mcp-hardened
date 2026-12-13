@@ -102,29 +102,39 @@ func validateMediaPath(mediaPath string, allowedRoots []string) (string, error) 
 		return "", fmt.Errorf("media_path must be absolute, got %q", mediaPath)
 	}
 
+	// Every refusal outside the roots gives the same error, naming only the path as
+	// requested: a caller cannot tell a missing path from an existing one elsewhere on
+	// the host, nor learn where a symlink points.
+	notAllowed := fmt.Errorf(
+		"media_path %q is outside the configured media roots or does not exist; "+
+			"set WHATSAPP_MEDIA_ROOTS to allow additional directories",
+		mediaPath,
+	)
+
 	resolved, err := filepath.EvalSymlinks(mediaPath)
 	if err != nil {
-		return "", fmt.Errorf("resolve media_path: %w", err)
+		return "", notAllowed
 	}
 
-	info, err := os.Stat(resolved)
-	if err != nil {
-		return "", fmt.Errorf("stat media_path: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("media_path is not a regular file: %q", resolved)
-	}
-
+	// Containment first: nothing outside the allowed roots is ever stat'ed.
+	inRoot := false
 	for _, root := range allowedRoots {
 		if pathHasPrefix(resolved, root) {
-			return resolved, nil
+			inRoot = true
+			break
 		}
 	}
-	return "", fmt.Errorf(
-		"media_path %q is outside the configured media roots; "+
-			"set WHATSAPP_MEDIA_ROOTS to allow additional directories",
-		resolved,
-	)
+	if inRoot {
+		info, err := os.Stat(resolved)
+		if err != nil {
+			return "", fmt.Errorf("stat media_path: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("media_path is not a regular file: %q", resolved)
+		}
+		return resolved, nil
+	}
+	return "", notAllowed
 }
 
 // pathHasPrefix returns true when child is the same path as parent, or a

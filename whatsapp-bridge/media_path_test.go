@@ -208,3 +208,27 @@ func TestOutboundFileName(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateMediaPathDoesNotRevealOutsidePaths: outside the roots, a missing file
+// and an existing one get the very same error, so the endpoint cannot be used to
+// probe the host's file system.
+func TestValidateMediaPathDoesNotRevealOutsidePaths(t *testing.T) {
+	root := t.TempDir()
+	resolvedRoot, _ := filepath.EvalSymlinks(root)
+	outside := t.TempDir()
+	existing := filepath.Join(outside, "exists.txt")
+	if err := os.WriteFile(existing, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(outside, "missing.txt")
+
+	_, errExisting := validateMediaPath(existing, []string{resolvedRoot})
+	_, errMissing := validateMediaPath(missing, []string{resolvedRoot})
+	if errExisting == nil || errMissing == nil {
+		t.Fatal("expected both outside paths to be refused")
+	}
+	same := func(e error, p string) string { return strings.Replace(e.Error(), p, "<path>", 1) }
+	if same(errExisting, existing) != same(errMissing, missing) {
+		t.Fatalf("errors differ:\n%v\n%v", errExisting, errMissing)
+	}
+}
