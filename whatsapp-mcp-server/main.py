@@ -6,6 +6,7 @@ import tempfile
 from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP, Image
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 import guards
@@ -84,6 +85,15 @@ Tools for the user's personal WhatsApp account.
 # so importing this module never parses env vars or exits the process.
 mcp = FastMCP("whatsapp", instructions=INSTRUCTIONS)
 
+# Tool annotations let clients group tools and pick a default permission (claude.ai, for one, separates
+# read-only tools from the rest). They are hints for the client, not a control: guards.py is the control.
+# Reads only touch the local store (download_media and request_history included: nothing is visible to
+# anyone else); every tool that someone else can see goes through guards.py and is marked as a write.
+READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+SEND = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
+MARK_READ = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True)
+DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True)
+
 PreviewDimension = Annotated[
     int,
     Field(
@@ -95,7 +105,7 @@ PreviewDimension = Annotated[
 ]
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def search_contacts(query: str) -> list[dict[str, Any]]:
     """Search WhatsApp contacts by name or phone number.
 
@@ -106,7 +116,7 @@ def search_contacts(query: str) -> list[dict[str, Any]]:
     return contacts
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_contact(
     identifier: str | None = None,
     phone_number: str | None = None,
@@ -197,7 +207,7 @@ def get_contact(
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def list_messages(
     after: str | None = None,
     before: str | None = None,
@@ -247,7 +257,7 @@ def list_messages(
     return messages
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def list_chats(
     query: str | None = None,
     limit: int = 50,
@@ -281,7 +291,7 @@ def list_chats(
     return chats
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_chat(chat_jid: str, include_last_message: bool = True) -> dict[str, Any]:
     """Get WhatsApp chat metadata by JID.
 
@@ -296,7 +306,7 @@ def get_chat(chat_jid: str, include_last_message: bool = True) -> dict[str, Any]
     return chat
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_direct_chat_by_contact(sender_phone_number: str) -> dict[str, Any]:
     """Get WhatsApp chat metadata by sender phone number.
 
@@ -307,7 +317,7 @@ def get_direct_chat_by_contact(sender_phone_number: str) -> dict[str, Any]:
     return chat
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> list[dict[str, Any]]:
     """Get all WhatsApp chats involving the contact.
 
@@ -322,7 +332,7 @@ def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> list[dict[str
     return chats
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_last_interaction(jid: str) -> dict[str, Any]:
     """Get most recent WhatsApp message involving the contact.
 
@@ -336,7 +346,7 @@ def get_last_interaction(jid: str) -> dict[str, Any]:
     return message if message else {}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def get_message_context(message_id: str, before: int = 5, after: int = 5) -> dict[str, Any]:
     """Get context around a specific WhatsApp message.
 
@@ -353,7 +363,7 @@ def get_message_context(message_id: str, before: int = 5, after: int = 5) -> dic
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=SEND)
 def send_message(
     recipient: str,
     message: str,
@@ -396,7 +406,7 @@ def send_message(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=SEND)
 def send_reaction(
     recipient: str,
     message_id: str,
@@ -426,7 +436,7 @@ def send_reaction(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=MARK_READ)
 def mark_messages_read(
     message_ids: list[str],
     chat_jid: str,
@@ -454,7 +464,7 @@ def mark_messages_read(
     return {"success": success, "message": status_message}
 
 
-@mcp.tool()
+@mcp.tool(annotations=SEND)
 def send_file(recipient: str, media_path: str, caption: str = "") -> dict[str, Any]:
     """Send a file (image, video, document) via WhatsApp, optionally with a caption.
 
@@ -487,7 +497,7 @@ def send_file(recipient: str, media_path: str, caption: str = "") -> dict[str, A
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=SEND)
 def send_audio_message(recipient: str, media_path: str) -> dict[str, Any]:
     """Send any audio file as a WhatsApp audio message to the specified recipient. For group messages use the JID. If it errors due to ffmpeg not being installed, use send_file instead.
 
@@ -512,7 +522,7 @@ def send_audio_message(recipient: str, media_path: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=DESTRUCTIVE)
 def edit_message(chat_jid: str, message_id: str, new_text: str) -> dict[str, Any]:
     """Edit the text of a WhatsApp message you sent. WhatsApp allows this for 15 minutes.
 
@@ -534,7 +544,7 @@ def edit_message(chat_jid: str, message_id: str, new_text: str) -> dict[str, Any
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=DESTRUCTIVE)
 def revoke_message(chat_jid: str, message_id: str) -> dict[str, Any]:
     """Delete a WhatsApp message you sent, for everyone ("This message was deleted").
 
@@ -555,7 +565,7 @@ def revoke_message(chat_jid: str, message_id: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def request_history(chat_jid: str, count: int = 50) -> dict[str, Any]:
     """Ask the phone to send older messages of one chat.
 
@@ -595,7 +605,7 @@ async def health(request):
     return JSONResponse({"status": "ok" if status == 200 else "degraded", "bridge": bridge}, status_code=status)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def download_media(message_id: str, chat_jid: str) -> dict[str, Any]:
     """Download media from a WhatsApp message and get the local file path.
 
@@ -614,7 +624,7 @@ def download_media(message_id: str, chat_jid: str) -> dict[str, Any]:
         return {"success": False, "message": "Failed to download media"}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def view_media(
     message_id: str,
     chat_jid: str,
@@ -655,7 +665,7 @@ def view_media(
     return Image(data=data, format=image_format)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def transcribe_audio(message_id: str, chat_jid: str, force: bool = False) -> dict[str, Any]:
     """Transcribe a WhatsApp voice note and return its text.
 
