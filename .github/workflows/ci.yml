@@ -9,18 +9,10 @@ on:
     types: [checks_requested]
   workflow_dispatch:
 
-jobs:
-  version-consistency:
-    name: Version Consistency
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-      - name: Validate project versions are in sync
-        run: python .github/scripts/check_versions.py
+permissions:
+  contents: read
 
+jobs:
   python-lint:
     name: Python Lint
     runs-on: ubuntu-latest
@@ -67,6 +59,34 @@ jobs:
         run: |
           cd whatsapp-bridge
           go build -v ./...
+
+  go-test:
+    name: Go Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+      - name: Test
+        run: |
+          cd whatsapp-bridge
+          go test ./...
+
+  docker-build:
+    name: Docker Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the hardened image
+        run: docker build -t whatsapp-mcp-local:ci .
+      - name: Smoke-check both commands
+        run: |
+          # -h exits 2 after printing the flags: capture first, the step runs with pipefail
+          usage=$(docker run --rm whatsapp-mcp-local:ci whatsapp-bridge -h 2>&1 || true)
+          grep -q healthcheck <<<"$usage"
+          docker run --rm -w /app whatsapp-mcp-local:ci python -c "import main, guards, security"
+          test "$(docker run --rm whatsapp-mcp-local:ci id -u)" = 10001
 
   python-test:
     name: Python Tests

@@ -40,7 +40,7 @@ body:
     id: actual
     attributes:
       label: Actual behavior
-      description: Include error messages, stack traces, and bridge logs if relevant. Redact phone numbers.
+      description: Include error messages, stack traces, and bridge logs if relevant. Redact phone numbers, names, tokens and hostnames.
     validations:
       required: true
 
