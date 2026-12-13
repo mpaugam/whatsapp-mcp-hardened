@@ -60,21 +60,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v7
 
-      - name: Install pip-audit
-        run: pip install pip-audit
-
-      - name: Install package dependencies
+      # Audit what the image installs (uv.lock, runtime only), not the runner's own pip/setuptools.
+      - name: Export locked runtime dependencies
         run: |
           cd whatsapp-mcp-server
-          pip install -e .
+          uv export --frozen --no-dev --no-hashes --no-emit-project > "$RUNNER_TEMP/requirements.txt"
 
       - name: Audit dependencies
-        run: pip-audit
-        continue-on-error: true
+        run: uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip --no-deps
 
   bandit:
     name: Bandit Security Scan
@@ -110,4 +105,3 @@ jobs:
         run: |
           cd whatsapp-bridge
           govulncheck ./...
-        continue-on-error: true

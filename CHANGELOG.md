@@ -44,6 +44,8 @@ account behind claude.ai since 2026-12-12.
 **Dependencies**
 
 * whatsmeow bumped to `c9d56b9` (2026-12-09).
+* Go toolchain 1.26.12 and `golang.org/x/net` v0.64.0 (GO-2026-7049, GO-2026-7051, GO-2026-7052).
+* CI audits the locked Python dependencies; `govulncheck` now fails the build.
 
 ## Upstream
 
