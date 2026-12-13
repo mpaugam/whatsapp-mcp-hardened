@@ -88,12 +88,10 @@ def test_build_transport_security():
         {"WHATSAPP_MCP_ALLOWED_HOSTS": "WA.Example.com, lan:8765", "WHATSAPP_MCP_ALLOWED_ORIGINS": "https://claude.ai"}
     )
     assert settings.enable_dns_rebinding_protection
-    assert "wa.example.com" in settings.allowed_hosts
-    assert "wa.example.com:*" in settings.allowed_hosts
-    assert "lan:8765" in settings.allowed_hosts
-    assert "lan:8765:*" not in settings.allowed_hosts
-    assert "127.0.0.1:*" in settings.allowed_hosts
-    assert "https://claude.ai" in settings.allowed_origins
+    hosts = set(settings.allowed_hosts)
+    assert {"wa.example.com", "wa.example.com:*", "lan:8765", "127.0.0.1:*"} <= hosts
+    assert "lan:8765:*" not in hosts
+    assert "https://claude.ai" in set(settings.allowed_origins)
 
 
 @pytest.fixture
