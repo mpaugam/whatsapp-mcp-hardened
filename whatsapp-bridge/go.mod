@@ -5,7 +5,7 @@ go 1.26.0
 toolchain go1.26.12
 
 require (
-	github.com/mattn/go-sqlite3 v1.14.53
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/mdp/qrterminal v1.0.1
 	go.mau.fi/whatsmeow v0.0.0-20261209130540-c9d56b97bb4c
 	google.golang.org/protobuf v1.36.12
